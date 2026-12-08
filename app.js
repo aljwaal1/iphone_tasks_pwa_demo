@@ -35,14 +35,14 @@ import {
   scheduleReminders,
   showCalendarHelp,
   showInstallHelp,
+  showNotificationCenter,
   updateConnectionBadge
 } from './app-services.js';
-import { initializePush, showPushCenter } from './push-client.js';
 import { initializeShortcutIntegration, installReminderShortcut } from './shortcut-client.js';
 
 function initializeHeader() {
   const now = new Date();
-  el('todayText').textContent = now.toLocaleDateString('ar-JO', {
+  el('todayText').textContent = now.toLocaleDateString('ar-JO-u-nu-latn', {
     weekday: 'long', day: 'numeric', month: 'long'
   });
   const hour = now.getHours();
@@ -89,7 +89,7 @@ function wireEvents() {
     if (action === 'completed') setView('completed');
     if (action === 'shortcut') installReminderShortcut();
     if (action === 'calendar') exportAllToCalendar(button);
-    if (action === 'notifications') showPushCenter();
+    if (action === 'notifications') showNotificationCenter();
     if (action === 'backup') exportBackup();
     if (action === 'restore') { closeMenu({ restore: false }); el('restoreFileInput').click(); }
     if (action === 'recovery') restoreRecoverySnapshot();
@@ -127,7 +127,6 @@ async function init() {
   render();
   initializeShortcutIntegration();
   await registerServiceWorker();
-  await initializePush();
   scheduleReminders();
   state.reminderInterval = setInterval(checkDueReminders, 60_000);
 

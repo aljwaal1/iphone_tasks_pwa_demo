@@ -186,7 +186,7 @@ export function isSameLocalDay(value, reference = new Date()) {
 export function formatDue(value) {
   const date = parseLocalDateTime(value);
   if (!date) return 'دون موعد';
-  return date.toLocaleString('ar-JO', {
+  return date.toLocaleString('ar-JO-u-nu-latn', {
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
   });
 }

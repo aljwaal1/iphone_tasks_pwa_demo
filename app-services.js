@@ -57,9 +57,9 @@ async function shareFile(file, { title = file.name, text = '' } = {}) {
 }
 
 async function createCalendarRoute(content, name) {
-  if (!('caches' in window) || !('serviceWorker' in navigator)) return null;
-  const registration = await navigator.serviceWorker.ready;
-  if (!navigator.serviceWorker.controller) return null;
+  // A first launch (or failed service worker install) can leave ready pending.
+  // Keep the local share/download available immediately in that case.
+  if (!('caches' in window) || !navigator.serviceWorker?.controller) return null;
   const cache = await caches.open(CALENDAR_EXPORT_CACHE);
   const old = await cache.keys();
   await Promise.all(old.map((request) => cache.delete(request)));
@@ -74,7 +74,6 @@ async function createCalendarRoute(content, name) {
       'X-Content-Type-Options': 'nosniff'
     }
   }));
-  registration.update().catch(() => {});
   return url.href;
 }
 
@@ -109,7 +108,10 @@ async function exportCalendarTasks(tasks, name, button) {
   toast('جاري تجهيز ملف التقويم…');
   const content = buildCalendar(tasks, name);
   try {
-    const route = await createCalendarRoute(content, name);
+    const route = await createCalendarRoute(content, name).catch((error) => {
+      console.warn('Calendar preview unavailable; sharing the local file instead', error);
+      return null;
+    });
     if (route) {
       markCalendarFileCreated(tasks);
       sessionStorage.setItem(CALENDAR_RETURN_FLAG, '1');
@@ -139,9 +141,13 @@ export function exportTaskCalendar(id, button) {
   exportCalendarTasks([task], task.title, button);
 }
 
-export function exportAllToCalendar(button) {
+function exportCurrentTaskCalendar(button) {
   const tasks = state.tasks.filter((task) => !task.done && task.due);
-  exportCalendarTasks(tasks, 'مهامي اليومية', button);
+  return exportCalendarTasks(tasks, 'مهامي اليومية', button);
+}
+
+export function exportAllToCalendar(button) {
+  exportCurrentTaskCalendar(button);
   closeMenu({ restore: false });
 }
 
@@ -260,36 +266,58 @@ export function showInstallHelp() {
   `);
 }
 
-function notificationSupportStatus() {
-  if (!('Notification' in window)) return 'غير مدعوم في هذا الوضع';
-  if (!('serviceWorker' in navigator)) return 'Service Worker غير مدعوم';
-  return Notification.permission === 'granted' ? 'مسموح' : Notification.permission === 'denied' ? 'مرفوض' : 'لم يُطلب بعد';
+function localNotificationStatus() {
+  if (isIos() && !isStandalone()) {
+    return { available: false, label: 'أضف التطبيق إلى الشاشة الرئيسية لاختبار تنبيه الويب.' };
+  }
+  if (!window.isSecureContext || !('Notification' in window)) {
+    return { available: false, label: 'تنبيه الويب غير مدعوم في هذا الوضع. استخدم التقويم.' };
+  }
+  if (!navigator.serviceWorker?.controller) {
+    return { available: false, label: 'تنبيه الويب غير جاهز بعد. يمكنك استخدام التقويم الآن.' };
+  }
+  if (Notification.permission === 'denied') {
+    return { available: false, label: 'الإذن مرفوض. غيّره من إعدادات الإشعارات أو استخدم التقويم.' };
+  }
+  return {
+    available: true,
+    label: state.settings.localNotifications && Notification.permission === 'granted'
+      ? 'مفعّل أثناء فتح التطبيق'
+      : 'غير مفعّل'
+  };
 }
 
 export function showNotificationCenter() {
   closeMenu({ restore: false });
-  openInfoDialog('تشخيص التنبيهات', `
-    <div class="diagnostic-grid">
-      <span>التشغيل من الشاشة الرئيسية</span><strong>${isStandalone() ? 'نعم' : 'لا'}</strong>
-      <span>دعم إشعارات الويب</span><strong>${'Notification' in window ? 'نعم' : 'لا'}</strong>
-      <span>الإذن</span><strong>${notificationSupportStatus()}</strong>
-      <span>التنبيهات المحلية مفعلة</span><strong>${state.settings.localNotifications ? 'نعم' : 'لا'}</strong>
-    </div>
-    <p>تنبيهات التطبيق المحلية تعمل فقط ما دام التطبيق مفتوحًا أو ما زال حيًا في النظام. للتنبيه المضمون بعد الإغلاق استخدم ملف تقويم الآيفون.</p>
-    <div class="dialog-actions">
-      <button id="enableNotificationsButton" type="button">تفعيل واختبار إشعار</button>
-      <button id="testSoundButton" type="button">اختبار الصوت داخل التطبيق</button>
-      <button id="disableNotificationsButton" type="button" class="danger-button">إيقاف تنبيهات التطبيق</button>
-    </div>
+  const local = localNotificationStatus();
+  openInfoDialog('التنبيهات والتقويم', `
+    <section class="notification-section">
+      <h3>بعد إغلاق التطبيق: تقويم الآيفون</h3>
+      <p>أنشئ ملفًا محليًا لمواعيد المهام، ثم افتحه واختر <strong>إضافة</strong> أو <strong>إضافة الكل</strong>. تحقق من إعداد «التنبيه» في الحدث ومن سماح الآيفون بإشعارات التقويم.</p>
+      <button id="calendarNotificationsButton" class="primary-dialog-button" type="button">إنشاء ملف التقويم <bdi dir="ltr">(.ics)</bdi></button>
+      <p class="small-note">الملف لا يضيف مواعيدك تلقائيًا ولا يرسلها إلى أي خادم.</p>
+    </section>
+    <section class="notification-section">
+      <h3>أثناء فتح التطبيق: تنبيه محلي</h3>
+      <p>يعمل هذا التنبيه فقط عندما تبقى صفحة التطبيق مفتوحة في الواجهة. لا يشغّل تذكيرًا بعد الإغلاق.</p>
+      <p role="status" id="localNotificationStatus">${local.label}</p>
+      <div class="dialog-actions">
+        <button id="enableNotificationsButton" type="button" ${local.available ? '' : 'disabled'}>تفعيل واختبار التنبيه المحلي</button>
+        <button id="testSoundButton" type="button">اختبار الصوت داخل التطبيق</button>
+        ${state.settings.localNotifications ? '<button id="disableNotificationsButton" type="button" class="danger-button">إيقاف تنبيه التطبيق</button>' : ''}
+      </div>
+    </section>
   `, () => {
+    const calendar = el('calendarNotificationsButton');
+    calendar.addEventListener('click', () => exportCurrentTaskCalendar(calendar));
     el('enableNotificationsButton').addEventListener('click', enableAndTestNotifications);
     el('testSoundButton').addEventListener('click', () => playChime(true));
-    el('disableNotificationsButton').addEventListener('click', () => {
+    el('disableNotificationsButton')?.addEventListener('click', () => {
       state.settings.localNotifications = false;
       saveSettings();
       scheduleReminders();
-      toast('تم إيقاف تنبيهات التطبيق');
-      closeInfoDialog();
+      showNotificationCenter();
+      toast('تم إيقاف تنبيه التطبيق');
     });
   });
 }
@@ -318,33 +346,39 @@ export async function playChime(fromUserGesture = false) {
 }
 
 async function showWebNotification(title, options) {
-  const registration = await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker?.controller) throw new Error('Service worker not active');
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (!registration?.active) throw new Error('Service worker not active');
+  if (document.visibilityState !== 'visible') throw new Error('App not in foreground');
   await registration.showNotification(title, options);
 }
 
 async function enableAndTestNotifications() {
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-    toast(isIos() && !isStandalone()
-      ? 'ثبّت التطبيق على الشاشة الرئيسية أولًا لاستخدام إشعارات الويب.'
-      : 'إشعارات الويب غير مدعومة في هذا المتصفح.', 4500);
+  const local = localNotificationStatus();
+  if (!local.available) {
+    toast(local.label, 4500);
     return;
   }
   try {
-    const permission = await Notification.requestPermission();
+    const permission = Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission();
     if (permission !== 'granted') {
+      showNotificationCenter();
       toast('لم يتم السماح بالإشعارات. يمكنك تغيير ذلك من إعدادات الآيفون.', 4200);
       return;
     }
-    state.settings.localNotifications = true;
-    saveSettings();
     await showWebNotification('اختبار مهامي', {
       body: 'الإشعار يعمل. الصوت تحدده إعدادات إشعارات الآيفون ووضع الصامت.',
       icon: './icon-192.png', badge: './icon-192.png', tag: 'iphone-tasks-test', renotify: true,
       vibrate: [180, 90, 180], data: { url: './' }
     });
+    state.settings.localNotifications = true;
+    saveSettings();
     await playChime(true);
     scheduleReminders();
-    closeInfoDialog();
+    showNotificationCenter();
+    toast('تم اختبار تنبيه التطبيق المفتوح');
   } catch (error) {
     console.error('Notification test failed', error);
     toast('تعذر اختبار الإشعار على هذا الجهاز');
@@ -356,20 +390,26 @@ function notificationKey(task) {
   return `${task.id}|${taskFingerprint(task)}|${reminder?.getTime() || 0}`;
 }
 
+const pendingLocalReminders = new Set();
+
 async function fireTaskReminder(task) {
+  if (!state.settings.localNotifications || document.visibilityState !== 'visible') return;
   const key = notificationKey(task);
-  if (task.lastNotifiedKey === key) return;
-  task.lastNotifiedKey = key;
-  saveTasks({ silent: true });
+  if (task.lastNotifiedKey === key || pendingLocalReminders.has(key)) return;
+  pendingLocalReminders.add(key);
   try {
     await showWebNotification(task.title, {
       body: task.note || `موعد المهمة: ${formatDue(task.due)}`,
       icon: './icon-192.png', badge: './icon-192.png', tag: `task-${task.id}-${task.due}`,
       renotify: true, vibrate: [200, 100, 200], data: { url: './', taskId: task.id }
     });
+    task.lastNotifiedKey = key;
+    saveTasks({ silent: true });
     if (document.visibilityState === 'visible') playChime();
   } catch (error) {
     console.warn('Reminder notification failed', error);
+  } finally {
+    pendingLocalReminders.delete(key);
   }
 }
 
@@ -418,6 +458,7 @@ export async function registerServiceWorker() {
     registration.update().catch(() => {});
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      scheduleReminders();
       if (!hadController || refreshing) return;
       refreshing = true;
       location.reload();
