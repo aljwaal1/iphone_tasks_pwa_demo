@@ -48,6 +48,7 @@ export const state = {
   tasks: [],
   settings: { localNotifications: false },
   view: 'active',
+  agendaOffset: 0,
   filter: 'all',
   search: '',
   editingId: null,
@@ -205,12 +206,13 @@ export function calendarStatus(task) {
   return task.calendarFingerprint === taskFingerprint(task) ? 'ready' : 'stale';
 }
 
-export function taskMatchesFilter(task, reference = new Date()) {
+export function matchesSearch(task) {
   const query = state.search.toLocaleLowerCase('ar');
-  if (query) {
-    const haystack = `${task.title} ${task.note} ${task.category}`.toLocaleLowerCase('ar');
-    if (!haystack.includes(query)) return false;
-  }
+  return !query || `${task.title} ${task.note} ${task.category}`.toLocaleLowerCase('ar').includes(query);
+}
+
+export function taskMatchesFilter(task, reference = new Date()) {
+  if (!matchesSearch(task)) return false;
   if (state.filter === 'today') return isSameLocalDay(task.due, reference);
   if (state.filter === 'week') {
     const due = parseLocalDateTime(task.due);

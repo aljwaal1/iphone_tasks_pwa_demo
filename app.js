@@ -64,6 +64,12 @@ function wireEvents() {
   el('deleteCompletedButton').addEventListener('click', deleteCompleted);
 
   qsAll('.view-tab').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
+  qsAll('[data-agenda-nav]').forEach((button) => button.addEventListener('click', () => {
+    const direction = button.dataset.agendaNav;
+    state.agendaOffset = direction === 'today' ? 0 : Math.max(-520, Math.min(520, state.agendaOffset + Number(direction)));
+    state.openActionsId = null;
+    render();
+  }));
   el('searchInput').addEventListener('input', (event) => {
     state.search = event.target.value.trim();
     render();

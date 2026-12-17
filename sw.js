@@ -1,10 +1,10 @@
 'use strict';
 
-const CACHE_NAME = 'iphone-tasks-pwa-v18-calendar-only-20261217';
+const CACHE_NAME = 'iphone-tasks-pwa-v19-local-agenda-20261217';
 const CALENDAR_EXPORT_CACHE = 'iphone-tasks-calendar-exports-v3';
 const APP_SHELL = [
   './', './index.html', './styles.css', './app.js', './app-state.js', './app-ui.js',
-  './app-services.js', './core.js',
+  './app-services.js', './core.js', './agenda.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'
 ];
 

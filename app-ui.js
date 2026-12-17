@@ -8,6 +8,7 @@ import {
   isSameLocalDay,
   isValidLocalDateTime,
   makeId,
+  matchesSearch,
   normalizeTask,
   nowIso,
   parseLocalDateTime,
@@ -23,6 +24,7 @@ import {
   toast
 } from './app-state.js';
 import { advanceRepeatToFuture, toLocalInputValue } from './core.js';
+import { agendaKey, buildAgenda } from './agenda.js';
 
 function createPill(text, className = '') {
   const span = document.createElement('span');
@@ -98,6 +100,12 @@ function createTaskCard(task) {
     actions.className = 'task-actions';
     if (!task.done) {
       actions.append(actionButton('تعديل', () => openTaskSheet(task.id)));
+      if (state.view === 'agenda') {
+        actions.append(actionButton(task.due ? 'تغيير الموعد' : 'اختيار موعد', () => {
+          const first = buildAgenda([], new Date(), state.agendaOffset).days[0].key;
+          openTaskSheet(task.id, { plannedDate: task.due ? '' : first, focusDate: true });
+        }));
+      }
       actions.append(actionButton('نسخ', () => duplicateTask(task.id)));
       if (task.due) {
         actions.append(actionButton(
@@ -144,17 +152,78 @@ function renderSummary() {
   el('menuCompletedCount').textContent = String(completed.length);
 }
 
+const calendarDayFormat = new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
+  weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+});
+const calendarRangeFormat = new Intl.DateTimeFormat('ar-JO-u-nu-latn', {
+  month: 'short', day: 'numeric', year: 'numeric'
+});
+
+function renderAgenda(container) {
+  const now = new Date();
+  const today = agendaKey(now);
+  const { days, unscheduled } = buildAgenda(state.tasks.filter(matchesSearch), now, state.agendaOffset);
+  el('agendaRange').textContent = `${calendarRangeFormat.format(days[0].date)} – ${calendarRangeFormat.format(days[6].date)}`;
+  const group = (label, tasks, day) => {
+    const section = document.createElement('section');
+    section.className = 'agenda-day';
+    section.setAttribute('aria-label', label);
+    if (day) section.dataset.agendaDay = day;
+    const head = document.createElement('div');
+    head.className = 'agenda-head';
+    const heading = document.createElement('h3');
+    heading.textContent = label;
+    head.append(heading);
+    if (day) {
+      const add = actionButton('+ إضافة', () => openTaskSheet(null, { plannedDate: day }), 'agenda-add');
+      add.setAttribute('aria-label', `إضافة مهمة ليوم ${label}`);
+      head.append(add);
+    }
+    section.append(head);
+    if (!tasks.length) {
+      const empty = document.createElement('p');
+      empty.className = 'agenda-empty';
+      empty.textContent = state.search ? 'لا توجد مهام مطابقة.' : 'لا توجد مهام مجدولة.';
+      section.append(empty);
+    } else {
+      const groupList = document.createElement('div');
+      groupList.className = 'agenda-task-group';
+      tasks.forEach((task) => groupList.append(createTaskCard(task)));
+      section.append(groupList);
+    }
+    container.append(section);
+  };
+  for (const day of days) {
+    const label = `${day.key === today ? 'اليوم · ' : ''}${calendarDayFormat.format(day.date)}`;
+    group(label, day.tasks, day.key);
+  }
+  if (unscheduled.length) group('مهام بلا موعد', unscheduled);
+}
+
 export function render() {
   renderSummary();
+  const agenda = state.view === 'agenda';
+  el('agendaToolbar').hidden = !agenda;
+  el('filterSelect').hidden = agenda;
+  el('focusFilters').hidden = agenda;
+  el('tasksList').setAttribute('aria-live', agenda ? 'off' : 'polite');
   qsAll('[data-task-filter]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.taskFilter === state.filter)));
   const completed = state.tasks.filter((task) => task.done);
-  qsAll('.view-tab').forEach((button) => button.classList.toggle('active', button.dataset.view === state.view));
-  el('listTitle').textContent = state.view === 'completed' ? 'المهام المكتملة' : ({ today: 'مهام اليوم', week: 'مهام الأيام الـ7 القادمة', overdue: 'المهام المتأخرة' }[state.filter] || 'المهام الحالية');
+  qsAll('.view-tab').forEach((button) => {
+    const selected = button.dataset.view === state.view;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  el('listTitle').textContent = state.view === 'completed' ? 'المهام المكتملة' : agenda ? 'مخطّط المواعيد' : ({ today: 'مهام اليوم', week: 'مهام الأيام الـ7 القادمة', overdue: 'المهام المتأخرة' }[state.filter] || 'المهام الحالية');
   el('listEyebrow').textContent = state.view === 'completed' ? 'للرجوع عند الحاجة' : 'قائمة العمل';
   el('deleteCompletedButton').classList.toggle('hidden', state.view !== 'completed' || !completed.length);
 
   const container = el('tasksList');
   container.replaceChildren();
+  if (agenda) {
+    renderAgenda(container);
+    return;
+  }
   const list = sortedVisibleTasks();
   if (!list.length) {
     const empty = document.createElement('div');
@@ -185,7 +254,7 @@ function restoreFocus() {
 }
 
 export function setView(view) {
-  state.view = view === 'completed' ? 'completed' : 'active';
+  state.view = ['active', 'agenda', 'completed'].includes(view) ? view : 'active';
   state.openActionsId = null;
   render();
   closeMenu();
@@ -228,7 +297,7 @@ export function syncChoiceButtons() {
   qsAll('#categoryChoices .choice').forEach((button) => button.classList.toggle('selected', button.dataset.value === state.category));
 }
 
-export function openTaskSheet(taskId = null) {
+export function openTaskSheet(taskId = null, { plannedDate = '', focusDate = false } = {}) {
   rememberFocus();
   resetTaskForm();
   if (taskId) {
@@ -247,12 +316,15 @@ export function openTaskSheet(taskId = null) {
     el('repeatInput').value = task.repeat;
     syncChoiceButtons();
   }
+  if (plannedDate && !el('taskDateInput').value) el('taskDateInput').value = plannedDate;
   state.openActionsId = null;
   el('taskModalBackdrop').hidden = false;
   requestAnimationFrame(() => el('taskSheet').classList.add('open'));
   el('taskSheet').setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
-  setTimeout(() => el('taskTitleInput').focus(), 250);
+  setTimeout(() => {
+    if (el('taskSheet').classList.contains('open')) el(focusDate ? 'taskDateInput' : 'taskTitleInput').focus();
+  }, 250);
 }
 
 export function closeTaskSheet() {
@@ -296,44 +368,48 @@ export function saveTaskFromForm(event) {
   const remindBefore = Number(el('reminderInput').value);
   const repeat = el('repeatInput').value;
 
-  if (state.editingId) {
-    const task = state.tasks.find((item) => item.id === state.editingId);
+  const previousTasks = state.tasks;
+  const editing = Boolean(state.editingId);
+  if (editing) {
+    const task = previousTasks.find((item) => item.id === state.editingId);
     if (!task) return;
-    const oldDue = task.due;
-    task.title = title;
-    task.note = note;
-    task.due = due;
-    task.priority = state.priority;
-    task.category = state.category;
-    task.remindBefore = remindBefore;
-    task.repeat = repeat;
-    if (due && (oldDue !== due || !task.repeatAnchorDay)) task.repeatAnchorDay = parseLocalDateTime(due)?.getDate() || null;
-    if (!due) task.repeatAnchorDay = null;
-    task.updatedAt = timestamp;
-    task.lastNotifiedKey = '';
-    toast('تم تحديث المهمة');
+    const updated = {
+      ...task, title, note, due, priority: state.priority, category: state.category,
+      remindBefore, repeat, updatedAt: timestamp, lastNotifiedKey: ''
+    };
+    if (due && (task.due !== due || !task.repeatAnchorDay)) updated.repeatAnchorDay = parseLocalDateTime(due)?.getDate() || null;
+    if (!due) updated.repeatAnchorDay = null;
+    state.tasks = previousTasks.map((item) => item.id === task.id ? updated : item);
   } else {
-    state.tasks.push(normalizeTask({
+    state.tasks = [...previousTasks, normalizeTask({
       id: makeId(), title, note, due, priority: state.priority, category: state.category,
       remindBefore, repeat, done: false, createdAt: timestamp, updatedAt: timestamp
-    }));
-    toast('تمت إضافة المهمة');
+    })];
   }
-  saveTasks();
-  state.view = 'active';
+  if (!saveTasks()) {
+    state.tasks = previousTasks;
+    return;
+  }
+  toast(editing ? 'تم تحديث المهمة' : 'تمت إضافة المهمة');
+  if (state.view !== 'agenda') state.view = 'active';
   closeTaskSheet();
   render();
 }
 
 export function toggleTask(id) {
-  const task = state.tasks.find((item) => item.id === id);
-  if (!task) return;
+  const previousTasks = state.tasks;
+  const previousView = state.view;
+  const existing = previousTasks.find((item) => item.id === id);
+  if (!existing) return;
+  const task = { ...existing };
+  state.tasks = previousTasks.map((item) => item === existing ? task : item);
+  let message;
   if (task.done) {
     task.done = false;
     task.completedAt = null;
     task.updatedAt = nowIso();
-    state.view = 'active';
-    toast('تمت استعادة المهمة');
+    if (state.view !== 'agenda') state.view = 'active';
+    message = 'تمت استعادة المهمة';
   } else if (task.repeat !== 'none' && task.due) {
     const timestamp = nowIso();
     state.tasks.push({
@@ -354,16 +430,21 @@ export function toggleTask(id) {
     task.calendarFileAt = null;
     task.calendarFingerprint = '';
     task.lastNotifiedKey = '';
-    toast('تم الإنجاز ونقل الموعد إلى التكرار القادم');
+    message = 'تم الإنجاز ونقل الموعد إلى التكرار القادم';
   } else {
     task.done = true;
     task.completedAt = nowIso();
     task.updatedAt = task.completedAt;
-    toast('تم إنجاز المهمة');
+    message = 'تم إنجاز المهمة';
+  }
+  if (!saveTasks()) {
+    state.tasks = previousTasks;
+    state.view = previousView;
+    return;
   }
   state.openActionsId = null;
-  saveTasks();
   render();
+  toast(message);
 }
 
 export function duplicateTask(id) {
