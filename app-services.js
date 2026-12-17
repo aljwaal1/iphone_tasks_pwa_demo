@@ -5,19 +5,14 @@ import {
   CALENDAR_RETURN_FLAG,
   MAX_FILE_BYTES,
   MAX_IMPORT_TASKS,
-  MAX_TIMER_DELAY,
   RECOVERY_KEY,
   STORAGE_KEY,
   el,
-  formatDue,
-  isIos,
   isStandalone,
   loadTasks,
   normalizeTaskList,
   nowIso,
   readJson,
-  reminderDate,
-  saveSettings,
   saveTasks,
   sourceTaskArray,
   state,
@@ -58,7 +53,6 @@ async function shareFile(file, { title = file.name, text = '' } = {}) {
 
 async function createCalendarRoute(content, name) {
   if (!('caches' in window) || !('serviceWorker' in navigator)) return null;
-  const registration = await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) return null;
   const cache = await caches.open(CALENDAR_EXPORT_CACHE);
   const old = await cache.keys();
@@ -74,7 +68,6 @@ async function createCalendarRoute(content, name) {
       'X-Content-Type-Options': 'nosniff'
     }
   }));
-  registration.update().catch(() => {});
   return url.href;
 }
 
@@ -89,6 +82,7 @@ function markCalendarFileCreated(tasks) {
 }
 
 export function showCalendarHelp() {
+  closeMenu({ restore: false });
   openInfoDialog('إكمال إضافة الموعد', `
     <ol>
       <li>إذا ظهرت معاينة التقويم اضغط <strong>إضافة</strong> أو <strong>إضافة الكل</strong>.</li>
@@ -260,150 +254,6 @@ export function showInstallHelp() {
   `);
 }
 
-function notificationSupportStatus() {
-  if (!('Notification' in window)) return 'غير مدعوم في هذا الوضع';
-  if (!('serviceWorker' in navigator)) return 'Service Worker غير مدعوم';
-  return Notification.permission === 'granted' ? 'مسموح' : Notification.permission === 'denied' ? 'مرفوض' : 'لم يُطلب بعد';
-}
-
-export function showNotificationCenter() {
-  closeMenu({ restore: false });
-  openInfoDialog('تشخيص التنبيهات', `
-    <div class="diagnostic-grid">
-      <span>التشغيل من الشاشة الرئيسية</span><strong>${isStandalone() ? 'نعم' : 'لا'}</strong>
-      <span>دعم إشعارات الويب</span><strong>${'Notification' in window ? 'نعم' : 'لا'}</strong>
-      <span>الإذن</span><strong>${notificationSupportStatus()}</strong>
-      <span>التنبيهات المحلية مفعلة</span><strong>${state.settings.localNotifications ? 'نعم' : 'لا'}</strong>
-    </div>
-    <p>تنبيهات التطبيق المحلية تعمل فقط ما دام التطبيق مفتوحًا أو ما زال حيًا في النظام. للتنبيه المضمون بعد الإغلاق استخدم ملف تقويم الآيفون.</p>
-    <div class="dialog-actions">
-      <button id="enableNotificationsButton" type="button">تفعيل واختبار إشعار</button>
-      <button id="testSoundButton" type="button">اختبار الصوت داخل التطبيق</button>
-      <button id="disableNotificationsButton" type="button" class="danger-button">إيقاف تنبيهات التطبيق</button>
-    </div>
-  `, () => {
-    el('enableNotificationsButton').addEventListener('click', enableAndTestNotifications);
-    el('testSoundButton').addEventListener('click', () => playChime(true));
-    el('disableNotificationsButton').addEventListener('click', () => {
-      state.settings.localNotifications = false;
-      saveSettings();
-      scheduleReminders();
-      toast('تم إيقاف تنبيهات التطبيق');
-      closeInfoDialog();
-    });
-  });
-}
-
-export async function playChime(fromUserGesture = false) {
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new Error('audio unsupported');
-    const context = new AudioContextClass();
-    if (fromUserGesture && context.state === 'suspended') await context.resume();
-    const gain = context.createGain();
-    const oscillator = context.createOscillator();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(880, context.currentTime);
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.22, context.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.38);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.4);
-    setTimeout(() => context.close().catch(() => {}), 700);
-    if (fromUserGesture) toast('تم تشغيل صوت الاختبار');
-  } catch (error) {
-    if (fromUserGesture) toast('تعذر تشغيل الصوت. تحقق من وضع الصامت ومستوى الصوت.');
-  }
-}
-
-async function showWebNotification(title, options) {
-  const registration = await navigator.serviceWorker.ready;
-  await registration.showNotification(title, options);
-}
-
-async function enableAndTestNotifications() {
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-    toast(isIos() && !isStandalone()
-      ? 'ثبّت التطبيق على الشاشة الرئيسية أولًا لاستخدام إشعارات الويب.'
-      : 'إشعارات الويب غير مدعومة في هذا المتصفح.', 4500);
-    return;
-  }
-  try {
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      toast('لم يتم السماح بالإشعارات. يمكنك تغيير ذلك من إعدادات الآيفون.', 4200);
-      return;
-    }
-    state.settings.localNotifications = true;
-    saveSettings();
-    await showWebNotification('اختبار مهامي', {
-      body: 'الإشعار يعمل. الصوت تحدده إعدادات إشعارات الآيفون ووضع الصامت.',
-      icon: './icon-192.png', badge: './icon-192.png', tag: 'iphone-tasks-test', renotify: true,
-      vibrate: [180, 90, 180], data: { url: './' }
-    });
-    await playChime(true);
-    scheduleReminders();
-    closeInfoDialog();
-  } catch (error) {
-    console.error('Notification test failed', error);
-    toast('تعذر اختبار الإشعار على هذا الجهاز');
-  }
-}
-
-function notificationKey(task) {
-  const reminder = reminderDate(task);
-  return `${task.id}|${taskFingerprint(task)}|${reminder?.getTime() || 0}`;
-}
-
-async function fireTaskReminder(task) {
-  const key = notificationKey(task);
-  if (task.lastNotifiedKey === key) return;
-  task.lastNotifiedKey = key;
-  saveTasks({ silent: true });
-  try {
-    await showWebNotification(task.title, {
-      body: task.note || `موعد المهمة: ${formatDue(task.due)}`,
-      icon: './icon-192.png', badge: './icon-192.png', tag: `task-${task.id}-${task.due}`,
-      renotify: true, vibrate: [200, 100, 200], data: { url: './', taskId: task.id }
-    });
-    if (document.visibilityState === 'visible') playChime();
-  } catch (error) {
-    console.warn('Reminder notification failed', error);
-  }
-}
-
-function clearReminderTimers() {
-  for (const timer of state.reminderTimers.values()) clearTimeout(timer);
-  state.reminderTimers.clear();
-}
-
-export function checkDueReminders() {
-  if (!state.settings.localNotifications || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const now = Date.now();
-  state.tasks.filter((task) => !task.done && task.due).forEach((task) => {
-    const reminder = reminderDate(task);
-    if (!reminder) return;
-    const delta = reminder.getTime() - now;
-    if (delta <= 5_000 && delta >= -90_000) fireTaskReminder(task);
-  });
-}
-
-export function scheduleReminders() {
-  clearReminderTimers();
-  if (!state.settings.localNotifications || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const now = Date.now();
-  state.tasks.filter((task) => !task.done && task.due).forEach((task) => {
-    const reminder = reminderDate(task);
-    if (!reminder) return;
-    const delay = reminder.getTime() - now;
-    if (delay > 0 && delay <= MAX_TIMER_DELAY) {
-      state.reminderTimers.set(task.id, setTimeout(() => fireTaskReminder(task), delay));
-    }
-  });
-  checkDueReminders();
-}
-
 export function updateConnectionBadge() {
   const badge = el('connectionBadge');
   badge.textContent = navigator.onLine ? 'متصل' : 'دون إنترنت';
@@ -428,7 +278,6 @@ export async function registerServiceWorker() {
 }
 
 export function installServiceEventHandlers() {
-  window.addEventListener('tasks-saved', scheduleReminders);
   window.addEventListener('calendar-task-request', (event) => exportTaskCalendar(event.detail.id, event.detail.button));
   window.addEventListener('online', updateConnectionBadge);
   window.addEventListener('offline', updateConnectionBadge);
@@ -436,7 +285,6 @@ export function installServiceEventHandlers() {
     if (event.key === STORAGE_KEY) {
       state.tasks = loadTasks();
       render();
-      scheduleReminders();
     }
   });
 }

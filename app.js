@@ -25,20 +25,16 @@ import {
   syncChoiceButtons
 } from './app-ui.js';
 import {
-  checkDueReminders,
   exportAllToCalendar,
   exportBackup,
   installServiceEventHandlers,
   registerServiceWorker,
   restoreBackupFile,
   restoreRecoverySnapshot,
-  scheduleReminders,
   showCalendarHelp,
   showInstallHelp,
   updateConnectionBadge
 } from './app-services.js';
-import { initializePush, showPushCenter } from './push-client.js';
-import { initializeShortcutIntegration, installReminderShortcut } from './shortcut-client.js';
 
 function initializeHeader() {
   const now = new Date();
@@ -47,6 +43,12 @@ function initializeHeader() {
   });
   const hour = now.getHours();
   el('greetTitle').textContent = hour < 12 ? 'صباح الخير 👋' : hour < 18 ? 'أهلًا بك 👋' : 'مساء الخير 👋';
+}
+
+function selectFilter(value) {
+  state.filter = value;
+  el('filterSelect').value = value;
+  render();
 }
 
 function wireEvents() {
@@ -67,9 +69,10 @@ function wireEvents() {
     render();
   });
   el('filterSelect').addEventListener('change', (event) => {
-    state.filter = event.target.value;
-    render();
+    selectFilter(event.target.value);
   });
+
+  qsAll('[data-task-filter]').forEach((button) => button.addEventListener('click', () => selectFilter(button.dataset.taskFilter)));
 
   qsAll('#priorityChoices .choice').forEach((button) => button.addEventListener('click', () => {
     state.priority = button.dataset.value;
@@ -87,9 +90,8 @@ function wireEvents() {
     if (action === 'add') { closeMenu({ restore: false }); setTimeout(() => openTaskSheet(), 180); }
     if (action === 'active') setView('active');
     if (action === 'completed') setView('completed');
-    if (action === 'shortcut') installReminderShortcut();
     if (action === 'calendar') exportAllToCalendar(button);
-    if (action === 'notifications') showPushCenter();
+    if (action === 'calendar-help') showCalendarHelp();
     if (action === 'backup') exportBackup();
     if (action === 'restore') { closeMenu({ restore: false }); el('restoreFileInput').click(); }
     if (action === 'recovery') restoreRecoverySnapshot();
@@ -105,7 +107,6 @@ function wireEvents() {
     if (document.visibilityState === 'visible') {
       initializeHeader();
       render();
-      scheduleReminders();
     }
   });
   window.addEventListener('keydown', (event) => {
@@ -125,11 +126,7 @@ async function init() {
   installServiceEventHandlers();
   wireEvents();
   render();
-  initializeShortcutIntegration();
   await registerServiceWorker();
-  await initializePush();
-  scheduleReminders();
-  state.reminderInterval = setInterval(checkDueReminders, 60_000);
 
   const url = new URL(location.href);
   if (url.searchParams.get('action') === 'add') {

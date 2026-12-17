@@ -146,9 +146,10 @@ function renderSummary() {
 
 export function render() {
   renderSummary();
+  qsAll('[data-task-filter]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.taskFilter === state.filter)));
   const completed = state.tasks.filter((task) => task.done);
   qsAll('.view-tab').forEach((button) => button.classList.toggle('active', button.dataset.view === state.view));
-  el('listTitle').textContent = state.view === 'completed' ? 'المهام المكتملة' : 'المهام الحالية';
+  el('listTitle').textContent = state.view === 'completed' ? 'المهام المكتملة' : ({ today: 'مهام اليوم', week: 'مهام الأيام الـ7 القادمة', overdue: 'المهام المتأخرة' }[state.filter] || 'المهام الحالية');
   el('listEyebrow').textContent = state.view === 'completed' ? 'للرجوع عند الحاجة' : 'قائمة العمل';
   el('deleteCompletedButton').classList.toggle('hidden', state.view !== 'completed' || !completed.length);
 
@@ -164,7 +165,9 @@ export function render() {
     const text = document.createElement('p');
     text.textContent = state.view === 'completed'
       ? 'لا توجد مهام مكتملة بعد.'
-      : 'لا توجد مهام هنا الآن. اضغط زر الإضافة لإنشاء مهمة.';
+      : state.filter !== 'all' || state.search
+        ? 'لا توجد مهام مطابقة. جرّب فترة أو عبارة بحث أخرى.'
+        : 'لا توجد مهام هنا الآن. اضغط زر الإضافة لإنشاء مهمة.';
     empty.append(icon, text);
     container.append(empty);
     return;

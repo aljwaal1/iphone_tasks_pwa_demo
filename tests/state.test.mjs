@@ -39,3 +39,19 @@ test('import regeneration remaps recurring series relationships', () => {
   assert.equal(current.seriesId, current.id);
   assert.equal(completed.occurrenceOf, current.id);
 });
+
+test('upcoming week includes today and 6 more local dates across a year boundary', async () => {
+  const { taskMatchesFilter, state } = await import('../app-state.js');
+  const now = new Date(2026, 11, 29, 23, 30);
+  const original = state.filter;
+  state.filter = 'week';
+  try {
+    assert.equal(taskMatchesFilter({ due: '2026-12-28T23:59' }, now), false);
+    assert.equal(taskMatchesFilter({ due: '2026-12-29T00:00' }, now), true);
+    assert.equal(taskMatchesFilter({ due: '2027-01-04T23:59' }, now), true);
+    assert.equal(taskMatchesFilter({ due: '2027-01-05T00:00' }, now), false);
+    assert.equal(taskMatchesFilter({ due: '' }, now), false);
+  } finally {
+    state.filter = original;
+  }
+});

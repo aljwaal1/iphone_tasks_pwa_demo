@@ -1,10 +1,10 @@
 'use strict';
 
-const CACHE_NAME = 'iphone-tasks-pwa-v17-shortcut-clipboard-fix-20260729';
+const CACHE_NAME = 'iphone-tasks-pwa-v18-calendar-only-20261217';
 const CALENDAR_EXPORT_CACHE = 'iphone-tasks-calendar-exports-v3';
 const APP_SHELL = [
   './', './index.html', './styles.css', './app.js', './app-state.js', './app-ui.js',
-  './app-services.js', './push-client.js', './push-config.js', './shortcut-client.js', './core.js',
+  './app-services.js', './core.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'
 ];
 
@@ -14,7 +14,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(keys
-    .filter((key) => key !== CACHE_NAME && key !== CALENDAR_EXPORT_CACHE)
+    .filter((key) => key.startsWith('iphone-tasks-pwa-') && key !== CACHE_NAME)
     .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
@@ -58,39 +58,4 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(networkFirst(event.request));
-});
-
-self.addEventListener('push', (event) => {
-  let payload = {};
-  try { payload = event.data?.json() || {}; }
-  catch (_) { payload = { body: event.data?.text() || 'لديك تذكير جديد' }; }
-  const title = String(payload.title || 'مهامي');
-  const options = {
-    body: String(payload.body || 'حان موعد إحدى مهامك'),
-    icon: './icon-192.png', badge: './icon-192.png',
-    tag: String(payload.tag || `iphone-tasks-${Date.now()}`),
-    renotify: true, vibrate: [200, 100, 200],
-    data: { url: payload.url || './', taskId: payload.taskId || null, due: payload.due || null }
-  };
-  const badgePromise = self.registration.setAppBadge ? self.registration.setAppBadge(1).catch(() => {}) : Promise.resolve();
-  event.waitUntil(Promise.all([self.registration.showNotification(title, options), badgePromise]));
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const target = new URL(event.notification.data?.url || './', self.registration.scope).href;
-  const badgePromise = self.registration.clearAppBadge ? self.registration.clearAppBadge().catch(() => {}) : Promise.resolve();
-  event.waitUntil(Promise.all([
-    badgePromise,
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
-      for (const client of windows) {
-        if (new URL(client.url).origin === new URL(target).origin) {
-          await client.focus();
-          if ('navigate' in client) await client.navigate(target);
-          return;
-        }
-      }
-      if (clients.openWindow) await clients.openWindow(target);
-    })
-  ]));
 });

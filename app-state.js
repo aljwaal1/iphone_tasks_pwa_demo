@@ -205,14 +205,20 @@ export function calendarStatus(task) {
   return task.calendarFingerprint === taskFingerprint(task) ? 'ready' : 'stale';
 }
 
-export function taskMatchesFilter(task) {
+export function taskMatchesFilter(task, reference = new Date()) {
   const query = state.search.toLocaleLowerCase('ar');
   if (query) {
     const haystack = `${task.title} ${task.note} ${task.category}`.toLocaleLowerCase('ar');
     if (!haystack.includes(query)) return false;
   }
-  if (state.filter === 'today') return isSameLocalDay(task.due);
-  if (state.filter === 'overdue') return dueState(task) === 'overdue';
+  if (state.filter === 'today') return isSameLocalDay(task.due, reference);
+  if (state.filter === 'week') {
+    const due = parseLocalDateTime(task.due);
+    const start = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());
+    const end = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate() + 7);
+    return Boolean(due && due >= start && due < end);
+  }
+  if (state.filter === 'overdue') return dueState(task, reference) === 'overdue';
   if (state.filter === 'high') return task.priority === 'high';
   if (state.filter === 'scheduled') return Boolean(task.due);
   if (state.filter === 'unscheduled') return !task.due;
@@ -224,9 +230,10 @@ function priorityRank(priority) {
 }
 
 export function sortedVisibleTasks() {
+  const reference = new Date();
   return state.tasks
     .filter((task) => state.view === 'completed' ? task.done : !task.done)
-    .filter(taskMatchesFilter)
+    .filter((task) => taskMatchesFilter(task, reference))
     .sort((a, b) => {
       if (state.view === 'completed') {
         return String(b.completedAt || '').localeCompare(String(a.completedAt || ''));
