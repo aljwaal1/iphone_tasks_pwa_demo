@@ -412,25 +412,33 @@ export function toggleTask(id) {
     message = 'تمت استعادة المهمة';
   } else if (task.repeat !== 'none' && task.due) {
     const timestamp = nowIso();
-    state.tasks.push({
-      ...task,
-      id: makeId(),
-      repeat: 'none',
-      done: true,
-      completedAt: timestamp,
-      updatedAt: timestamp,
-      occurrenceOf: task.seriesId || task.id,
-      calendarFileAt: null,
-      calendarFingerprint: '',
-      lastNotifiedKey: ''
-    });
-    task.seriesId ||= task.id;
-    task.due = advanceRepeatToFuture(task.due, task.repeat, task.repeatAnchorDay, new Date());
-    task.updatedAt = timestamp;
-    task.calendarFileAt = null;
-    task.calendarFingerprint = '';
-    task.lastNotifiedKey = '';
-    message = 'تم الإنجاز ونقل الموعد إلى التكرار القادم';
+    const nextDue = advanceRepeatToFuture(task.due, task.repeat, task.repeatAnchorDay, new Date());
+    if (!nextDue) {
+      task.done = true;
+      task.completedAt = timestamp;
+      task.updatedAt = timestamp;
+      message = 'تم إنجاز المهمة. لا يوجد موعد تكرار تالٍ ضمن النطاق المدعوم.';
+    } else {
+      state.tasks.push({
+        ...task,
+        id: makeId(),
+        repeat: 'none',
+        done: true,
+        completedAt: timestamp,
+        updatedAt: timestamp,
+        occurrenceOf: task.seriesId || task.id,
+        calendarFileAt: null,
+        calendarFingerprint: '',
+        lastNotifiedKey: ''
+      });
+      task.seriesId ||= task.id;
+      task.due = nextDue;
+      task.updatedAt = timestamp;
+      task.calendarFileAt = null;
+      task.calendarFingerprint = '';
+      task.lastNotifiedKey = '';
+      message = 'تم الإنجاز ونقل الموعد إلى التكرار القادم';
+    }
   } else {
     task.done = true;
     task.completedAt = nowIso();

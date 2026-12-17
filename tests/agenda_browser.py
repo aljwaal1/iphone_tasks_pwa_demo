@@ -37,7 +37,8 @@ with sync_playwright() as playwright:
           };
           localStorage.setItem('iphone_tasks_local_v15', JSON.stringify([
             {id:'due-existing',title:'تقرير شهري',due:get(0)+'T09:40',repeat:'monthly',remindBefore:15},
-            {id:'not-yet-planned',title:'ملف غير مجدول',due:''}
+            {id:'not-yet-planned',title:'ملف غير مجدول',due:''},
+            {id:'ancient-repeat',title:'مراجعة يومية مؤرشفة',due:'1970-01-01T02:30',repeat:'daily',remindBefore:15}
           ]));
           return [get(0),get(1),get(7)];
         }""")
@@ -77,8 +78,19 @@ with sync_playwright() as playwright:
         page.locator('[data-view="agenda"]').click()
         expect(tomorrow_group).to_contain_text("تقرير شهري")
         expect(tomorrow_group).to_contain_text("مراجعة الغد")
+        page.locator('[data-view="active"]').click()
+        page.locator('[data-id="ancient-repeat"] .complete-button').click()
+        resumed=page.evaluate("""() => {
+          const tasks=JSON.parse(localStorage.getItem('iphone_tasks_local_v15'));
+          const next=tasks.find(x=>x.id==='ancient-repeat');
+          const finished=tasks.filter(x=>x.occurrenceOf==='ancient-repeat'&&x.done);
+          return [next.due.endsWith('T02:30'),new Date(next.due)>new Date(),next.remindBefore,finished.length,finished[0]?.due];
+        }""")
+        assert resumed==[True,True,15,1,'1970-01-01T02:30'],resumed
+        page.reload()
+        expect(page.locator('[data-id="ancient-repeat"]')).to_be_visible()
         assert not errors, errors
         ctx.close()
-        print(f"Agenda {width}px: grouping, week navigation, planned add, safe reschedule, legacy ID, offline reload PASS")
+        print(f"Agenda {width}px: grouping, week navigation, planned add, retains repeat hour, old-series catch-up and completion history, offline reload PASS")
     browser.close()
 server.shutdown()

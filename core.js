@@ -116,25 +116,47 @@ export function addMonthsAnchored(date, months, anchorDay = date.getDate()) {
   return target;
 }
 
+const localDayStamp = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+const localMonthIndex = date => date.getFullYear() * 12 + date.getMonth();
+
+function repeatDueAt(date, repeat, step, anchorDay, localTime) {
+  let civil;
+  if (repeat === 'monthly') {
+    const monthIndex = localMonthIndex(date) + step;
+    const year = Math.floor(monthIndex / 12), month = monthIndex % 12;
+    if (year > 9999) return null;
+    const anchor = Number.isInteger(anchorDay) && anchorDay >= 1 && anchorDay <= 31 ? anchorDay : date.getDate();
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    civil = new Date(Date.UTC(year, month, Math.min(anchor, lastDay)));
+  } else {
+    civil = new Date(localDayStamp(date) + step * (repeat === 'weekly' ? 7 : 1) * 86400000);
+  }
+  const year = civil.getUTCFullYear();
+  if (!Number.isFinite(year) || year > 9999) return null;
+  return `${year}-${pad(civil.getUTCMonth()+1)}-${pad(civil.getUTCDate())}T${localTime}`;
+}
+
 export function nextRepeatDue(value, repeat, anchorDay = null) {
-  const date = parseLocalDateTime(value);
-  if (!date || repeat === 'none') return value || '';
-  if (repeat === 'daily') date.setDate(date.getDate() + 1);
-  if (repeat === 'weekly') date.setDate(date.getDate() + 7);
-  if (repeat === 'monthly') return toLocalInputValue(addMonthsAnchored(date, 1, anchorDay || date.getDate()));
-  return toLocalInputValue(date);
+  return advanceRepeatToFuture(value, repeat, anchorDay, null);
 }
 
 export function advanceRepeatToFuture(value, repeat, anchorDay, reference = new Date()) {
-  let next = nextRepeatDue(value, repeat, anchorDay);
-  let parsed = parseLocalDateTime(next);
-  let guard = 0;
-  while (parsed && parsed.getTime() <= reference.getTime() && guard < 5000) {
-    next = nextRepeatDue(next, repeat, anchorDay);
-    parsed = parseLocalDateTime(next);
-    guard += 1;
+  const source = parseLocalDateTime(value);
+  if (!source || !['daily','weekly','monthly'].includes(repeat)) return value || '';
+  const cutoff = reference instanceof Date && Number.isFinite(reference.getTime()) ? reference : null;
+  const daysPerStep = repeat === 'weekly' ? 7 : 1;
+  const offset = cutoff ? (
+    repeat === 'monthly' ? localMonthIndex(cutoff)-localMonthIndex(source)
+      : Math.floor((localDayStamp(cutoff)-localDayStamp(source))/(86400000*daysPerStep))
+  ) : 1;
+  // Jump near the reference without iterating historical occurrences. Compute each
+  // candidate from the original calendar time, not a DST-normalized predecessor.
+  for (let step = Math.max(1,offset); ; step++) {
+    const valueAt = repeatDueAt(source,repeat,step,anchorDay,value.slice(11));
+    if (!valueAt) return '';
+    const candidate = parseLocalDateTime(valueAt);
+    if (candidate && (!cutoff || candidate > cutoff)) return valueAt;
   }
-  return next;
 }
 
 export function priorityText(priority) {
