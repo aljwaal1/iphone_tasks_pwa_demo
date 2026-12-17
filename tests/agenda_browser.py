@@ -23,7 +23,12 @@ with sync_playwright() as playwright:
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
-        page.wait_for_function("!!navigator.serviceWorker.controller")
+        for _ in range(100):
+            if page.evaluate("() => Boolean(navigator.serviceWorker.controller)"):
+                break
+            page.wait_for_timeout(100)
+        else:
+            raise AssertionError("Service worker did not control the page")
         dates = page.evaluate("""() => {
           const get = (offset) => {
             const d = new Date();
