@@ -1,9 +1,9 @@
 'use strict';
 
-const CACHE_NAME = 'iphone-tasks-pwa-v19-civil-time-20261217';
+const CACHE_NAME = 'iphone-tasks-pwa-v20-foundation';
 const CALENDAR_EXPORT_CACHE = 'iphone-tasks-calendar-exports-v3';
 const APP_SHELL = [
-  './', './index.html', './styles.css', './app.js', './app-state.js', './app-ui.js',
+  './', './index.html','./explapp-base.v1.css', './styles.css', './app.js', './app-state.js', './app-ui.js',
   './app-services.js', './core.js', './agenda.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'
 ];
