@@ -12,10 +12,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./explapp-base.v1.css">
   <link rel="stylesheet" href="./styles.css">
   <title>مهامي اليومية</title>
 </head>
-<body>
+<body class="explapp-shell" data-explapp-theme="dark">
   <svg width="0" height="0" aria-hidden="true" class="svg-defs"><defs><linearGradient id="ringGradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#70f5df"></stop><stop offset="1" stop-color="#15b9a6"></stop></linearGradient></defs></svg>
   <div class="app-shell">
     <header class="topbar"><div class="topbar-copy"><p class="eyebrow" id="todayText">مهامك اليومية</p><h1 id="greetTitle">أهلًا بك 👋</h1></div><div class="topbar-actions"><span class="connection-badge" id="connectionBadge">متصل</span><button class="icon-button" id="menuButton" type="button" aria-label="فتح القائمة" aria-controls="sideMenu">☰</button></div></header>
