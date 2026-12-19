@@ -337,6 +337,51 @@ export function closeTaskSheet() {
   }, 300);
 }
 
+let quickTaskId = null;
+
+export function saveQuickTask(event) {
+  event.preventDefault();
+  const input = el('quickTaskTitle');
+  const status = el('quickTaskStatus');
+  const title = safeText(input.value, 160);
+  if (!title) { input.focus(); return; }
+  const previousTasks = state.tasks;
+  const now = nowIso();
+  const task = normalizeTask({ id: makeId(), title, createdAt: now, updatedAt: now, done: false });
+  state.tasks = [...previousTasks, task];
+  if (!saveTasks()) {
+    state.tasks = previousTasks;
+    status.hidden = false;
+    status.textContent = 'تعذّر الحفظ. بقي العنوان لتعيد المحاولة.';
+    el('showQuickTask').hidden = true;
+    return;
+  }
+  input.value = '';
+  quickTaskId = task.id;
+  const visible = state.view === 'active' && sortedVisibleTasks().some(item => item.id === task.id);
+  status.hidden = false;
+  status.textContent = visible ? 'تمت إضافة المهمة بلا موعد.' : 'تمت الإضافة بلا موعد. قد تخفيها الفلاتر أو الصفحة الحالية.';
+  el('showQuickTask').hidden = visible;
+  render();
+}
+export function showQuickTask() {
+  if (!state.tasks.some(task => task.id === quickTaskId && !task.done)) return;
+  state.view = 'active';
+  state.filter = 'all';
+  state.search = '';
+  state.openActionsId = null;
+  el('searchInput').value = '';
+  el('filterSelect').value = 'all';
+  el('showQuickTask').hidden = true;
+  el('quickTaskStatus').textContent = 'المهمة الجديدة ظاهرة في القائمة.';
+  render();
+  const card = [...el('tasksList').children].find(node => node.dataset.id === quickTaskId);
+  const target = card || el('tasksList');
+  target.setAttribute('tabindex','-1');
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'nearest'});
+}
+
 function buildDueFromForm() {
   const date = el('taskDateInput').value;
   const time = el('taskTimeInput').value;

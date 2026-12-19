@@ -19,6 +19,8 @@ import {
   openTaskSheet,
   render,
   saveTaskFromForm,
+  saveQuickTask,
+  showQuickTask,
   setEightPm,
   setQuickTime,
   setView,
@@ -59,6 +61,8 @@ function wireEvents() {
   el('closeTaskSheetButton').addEventListener('click', closeTaskSheet);
   el('taskModalBackdrop').addEventListener('click', closeTaskSheet);
   el('taskForm').addEventListener('submit', saveTaskFromForm);
+  el('quickTaskForm').addEventListener('submit', saveQuickTask);
+  el('showQuickTask').addEventListener('click', showQuickTask);
   el('closeInfoDialogButton').addEventListener('click', closeInfoDialog);
   el('infoModalBackdrop').addEventListener('click', closeInfoDialog);
   el('deleteCompletedButton').addEventListener('click', deleteCompleted);

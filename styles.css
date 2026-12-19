@@ -58,3 +58,12 @@ input,textarea,select{width:100%;border:1px solid var(--line);background:rgba(25
 .view-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .view-tab{min-width:0;min-height:44px;padding:8px 4px;overflow-wrap:anywhere}
 .view-tab span{margin-inline-start:3px}
+
+.quick-capture{margin-block:.65rem;padding:.85rem;border:1px solid currentColor;border-radius:14px}
+.quick-capture label{display:block;font-weight:700;margin-bottom:.4rem}
+.quick-capture-row{display:flex;gap:.45rem}
+.quick-capture input{min-width:0;flex:1;min-height:44px;padding:.35rem .6rem;color:inherit;background:transparent;border:1px solid currentColor;border-radius:10px;font-size:16px}
+.quick-capture button{min-height:44px;padding:.3rem .75rem}
+.quick-capture [hidden]{display:none!important}
+.quick-capture small{display:block;margin-block:.4rem}
+.quick-capture p{margin-block:.4rem}
