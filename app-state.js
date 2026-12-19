@@ -206,9 +206,23 @@ export function calendarStatus(task) {
   return task.calendarFingerprint === taskFingerprint(task) ? 'ready' : 'stale';
 }
 
+function foldSearchText(value) {
+  return String(value ?? '').normalize('NFKC').toLocaleLowerCase('ar')
+    .replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640\u200c\u200d]/gu, '')
+    .replace(/[أإآٱ]/gu, 'ا').replace(/[ىی]/gu,'ي').replace(/ک/gu,'ك')
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/gu, char => String(char.charCodeAt(0) % 16));
+}
+
+let lastSearch, searchTokens = [];
 export function matchesSearch(task) {
-  const query = state.search.toLocaleLowerCase('ar');
-  return !query || `${task.title} ${task.note} ${task.category}`.toLocaleLowerCase('ar').includes(query);
+  // Fold only for matching. Keep the original task and display text unchanged.
+  if (lastSearch !== state.search) {
+    lastSearch = state.search;
+    searchTokens = foldSearchText(lastSearch).match(/[\p{L}\p{N}]+/gu) || [];
+  }
+  if (!searchTokens.length) return true;
+  const fields = foldSearchText([task.title,task.note,task.category].join(' '));
+  return searchTokens.every(token => fields.includes(token));
 }
 
 export function taskMatchesFilter(task, reference = new Date()) {

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'iphone-tasks-pwa-v20-foundation';
+const CACHE_NAME = 'iphone-tasks-pwa-v21-ios-ar-search';
 const CALENDAR_EXPORT_CACHE = 'iphone-tasks-calendar-exports-v3';
 const APP_SHELL = [
   './', './index.html','./explapp-base.v1.css', './styles.css', './app.js', './app-state.js', './app-ui.js',

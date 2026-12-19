@@ -55,3 +55,15 @@ test('upcoming week includes today and 6 more local dates across a year boundary
     state.filter = original;
   }
 });
+
+test('offline search folds Arabic spellings, diacritics and Arabic/Persian digits across fields', async () => {
+  const {matchesSearch,state}=await import('../app-state.js');
+  const task={title:'مُراجَعَة إقفال الربع ٤',note:'نسخة التَّقرير ۱۲',category:'المحاسبة'};
+  const previous=state.search;
+  try {
+    for(const query of ['اقفال 4','التقرير 12','محاسبة اقفال','۱۲ ابحث','إقفال، محاسبة','   ']){
+      state.search=query;
+      assert.equal(matchesSearch(task),query!=='۱۲ ابحث',query);
+    }
+  } finally {state.search=previous;}
+});
